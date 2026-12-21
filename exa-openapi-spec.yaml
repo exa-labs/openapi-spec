@@ -318,7 +318,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateSearchMonitorParameters"
+              oneOf:
+                - $ref: "#/components/schemas/CreateSearchMonitorParameters"
+                - $ref: "#/components/schemas/CreateUrlMonitorParameters"
       responses:
         "201":
           description: The created monitor with webhook secret
@@ -328,7 +330,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CreateSearchMonitorResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/CreateSearchMonitorResponse"
+                  - $ref: "#/components/schemas/CreateUrlMonitorResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
@@ -365,6 +369,19 @@ paths:
       tags:
         - Monitors
       parameters:
+        - in: query
+          name: type
+          schema:
+            description: Defaults to search monitors. Pass url for URL monitors or all for both.
+            default: search
+            oneOf:
+              - type: string
+                const: search
+              - type: string
+                const: url
+              - type: string
+                const: all
+          description: Defaults to search monitors. Pass url for URL monitors or all for both.
         - in: query
           name: status
           schema:
@@ -446,7 +463,7 @@ paths:
     post:
       operationId: batchMonitors
       summary: Batch action on monitors
-      description: Deletes, pauses, or unpauses the monitors that match the filter. Deletion is permanent. `dry_run` defaults to `true`, so a request only previews the affected monitors unless you set it to `false`. Repeat the request until `has_more` is `false` to process all matches.
+      description: Deletes, pauses, or unpauses the monitors that match the filter. Deletion is permanent. `dry_run` defaults to `true`, so a request only previews the first matching batch without modifying monitors. With `dry_run` set to `false`, repeat the request until `has_more` is `false` to process all matches (for `pause` or `unpause`, include `filter.status` such as `active` or `paused` so each repeat advances past already-updated monitors).
       tags:
         - Monitors
       requestBody:
@@ -497,7 +514,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SearchMonitor"
+                oneOf:
+                  - $ref: "#/components/schemas/SearchMonitor"
+                  - $ref: "#/components/schemas/UrlMonitor"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
@@ -546,7 +565,11 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UpdateSearchMonitorParameters"
+              oneOf:
+                - $ref: "#/components/schemas/UpdateSearchMonitorParameters"
+                - $ref: "#/components/schemas/UpdateUrlMonitorParameters"
+                - $ref: "#/components/schemas/UpdateUrlMonitorTargetsParameters"
+                - $ref: "#/components/schemas/UpdateUrlMonitorInstructionsParameters"
       responses:
         "200":
           description: The updated monitor
@@ -556,7 +579,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SearchMonitor"
+                oneOf:
+                  - $ref: "#/components/schemas/SearchMonitor"
+                  - $ref: "#/components/schemas/UrlMonitor"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
@@ -611,7 +636,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SearchMonitor"
+                oneOf:
+                  - $ref: "#/components/schemas/SearchMonitor"
+                  - $ref: "#/components/schemas/UrlMonitor"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
@@ -645,7 +672,7 @@ paths:
     post:
       operationId: triggerMonitor
       summary: Trigger a monitor
-      description: Triggers a run immediately, regardless of the schedule. Works for monitors with status `active` or `paused`.
+      description: Triggers a run immediately, regardless of the schedule. Requires monitor status `active`.
       tags:
         - Monitors
       parameters:
@@ -766,7 +793,7 @@ paths:
     get:
       operationId: getRun
       summary: Get a run
-      description: Retrieves a single run by its ID, including the full output if the run is completed.
+      description: Retrieves a single run by its ID, including its output if the run is completed. For URL monitors, results are paginated (up to `limit`, default 25) with `hasMore` and `nextCursor`.
       tags:
         - Runs
       parameters:
@@ -784,6 +811,29 @@ paths:
             description: The run ID
           required: true
           description: The run ID
+        - in: query
+          name: limit
+          schema:
+            default: 25
+            description: Maximum number of URL monitor results to return.
+            type: integer
+            minimum: 1
+            maximum: 100
+          description: Maximum number of URL monitor results to return.
+        - in: query
+          name: cursor
+          schema:
+            description: The nextCursor from the same run and hasChange filter.
+            type: string
+            minLength: 1
+            maxLength: 2048
+          description: The nextCursor from the same run and hasChange filter.
+        - in: query
+          name: hasChange
+          schema:
+            description: Filter results by change status. Set to true for changed URLs only, or false for unchanged and errored URLs. Omit to return all results.
+            type: boolean
+          description: Filter results by change status. Set to true for changed URLs only, or false for unchanged and errored URLs. Omit to return all results.
       responses:
         "200":
           description: The run
@@ -793,7 +843,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SearchMonitorRun"
+                oneOf:
+                  - $ref: "#/components/schemas/SearchMonitorRun"
+                  - $ref: "#/components/schemas/UrlMonitorRun"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
@@ -870,6 +922,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AgentErrorResponse"
+        "402":
+          description: The API key has exceeded its spending budget. Ask a team administrator to raise the key's budget, or use a different API key.
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AgentApiKeyBudgetExceededResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
         "429":
@@ -959,6 +1022,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AgentErrorResponse"
+        "402":
+          description: The API key has exceeded its spending budget. Ask a team administrator to raise the key's budget, or use a different API key.
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AgentApiKeyBudgetExceededResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
         "500":
@@ -1032,6 +1106,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AgentErrorResponse"
+        "402":
+          description: The API key has exceeded its spending budget. Ask a team administrator to raise the key's budget, or use a different API key.
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AgentApiKeyBudgetExceededResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
@@ -1122,6 +1207,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AgentErrorResponse"
+        "402":
+          description: The API key has exceeded its spending budget. Ask a team administrator to raise the key's budget, or use a different API key.
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AgentApiKeyBudgetExceededResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
@@ -1213,6 +1309,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AgentErrorResponse"
+        "402":
+          description: The API key has exceeded its spending budget. Ask a team administrator to raise the key's budget, or use a different API key.
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AgentApiKeyBudgetExceededResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
@@ -1265,7 +1372,7 @@ paths:
     post:
       operationId: stopAgentRun
       summary: Stop a run
-      description: Complete a running Agent run early, returning the results gathered so far. You are billed for usage accrued before the stop. Currently supported only for `ultra` effort runs. If the run has already reached a terminal status, the API returns the existing run.
+      description: Complete a running Agent run early, returning the results gathered so far. You are billed for usage accrued before the stop. Supported for `high`, `xhigh`, and `ultra` effort runs. If the run has already reached a terminal status, the API returns the existing run.
       tags:
         - Agent
       parameters:
@@ -1304,6 +1411,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AgentErrorResponse"
+        "402":
+          description: The API key has exceeded its spending budget. Ask a team administrator to raise the key's budget, or use a different API key.
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AgentApiKeyBudgetExceededResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
@@ -1413,6 +1531,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AgentErrorResponse"
+        "402":
+          description: The API key has exceeded its spending budget. Ask a team administrator to raise the key's budget, or use a different API key.
+          headers:
+            x-request-id:
+              $ref: "#/components/headers/XRequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/AgentApiKeyBudgetExceededResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
@@ -1669,6 +1798,8 @@ paths:
       description: Returns information about the authenticated team, including current concurrency usage and limits.
       tags:
         - Teams
+      servers:
+        - url: https://api.exa.ai/websets
       responses:
         "200":
           description: Team information retrieved successfully
@@ -2387,7 +2518,7 @@ paths:
     post:
       operationId: websets-preview
       summary: Preview a webset
-      description: Returns how a search query will be interpreted before you create a Webset, including the detected entity, generated criteria, and suggested enrichments.
+      description: Returns how a search query will be interpreted before you create a Webset, including the detected entity and generated criteria.
       tags:
         - Websets Preview
       security:
@@ -2434,7 +2565,7 @@ paths:
     post:
       operationId: monitors-create
       summary: Create a Monitor
-      description: Creates a Monitor that searches for new Items for a Webset on a `cron` schedule in the given `timezone`.
+      description: To run a recurring Exa search and send new results to your webhook, use the [Monitors API](https://exa.ai/docs/reference/monitors/create-a-monitor). This endpoint creates a Monitor that searches for new Items for a Webset on a `cron` schedule in the given `timezone`.
       tags:
         - Monitors
       security:
@@ -3221,6 +3352,99 @@ paths:
                 type: string
               description: Unique identifier for the request.
               required: true
+webhooks:
+  monitorEvent:
+    post:
+      operationId: monitorEventWebhook
+      summary: Monitor event
+      description: |-
+        Sent to a monitor's webhook URL for each event the monitor subscribes to. `data` is the monitor for `monitor.created`, `monitor.updated` and `monitor.deleted`, and the run for `monitor.run.created` and `monitor.run.completed`.
+
+        A monitor that lists no events receives all of them. Verify the `Exa-Signature` header with the `webhookSecret` returned when the monitor was created. Every delivery carries `Exa-Webhook-Format: monitor-event.v1`.
+      tags:
+        - Monitors
+      security: []
+      parameters:
+        - in: header
+          name: Exa-Signature
+          schema:
+            type: string
+            pattern: ^t=\d+,v1=[0-9a-f]{64}$
+            description: Signature of the delivery. `t` is the Unix time in seconds when Exa signed it. `v1` is the hex-encoded HMAC-SHA256 of `{t}.{raw request body}`, keyed with the webhook secret returned when the webhook was created. Compute the same value over the raw body and compare it before trusting the payload.
+            example: t=1757102400,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
+          required: true
+          description: Signature of the delivery. `t` is the Unix time in seconds when Exa signed it. `v1` is the hex-encoded HMAC-SHA256 of `{t}.{raw request body}`, keyed with the webhook secret returned when the webhook was created. Compute the same value over the raw body and compare it before trusting the payload.
+        - in: header
+          name: User-Agent
+          schema:
+            type: string
+            const: Exa-Webhook/1.0
+            description: Identifies the request as an Exa webhook delivery.
+          required: true
+          description: Identifies the request as an Exa webhook delivery.
+        - in: header
+          name: Exa-Webhook-Format
+          schema:
+            type: string
+            const: monitor-event.v1
+            description: The format of the delivery. It names the schema of the request body, and its version changes only when the body changes in a way a receiver must handle. Check it when one endpoint receives more than one kind of Exa webhook, and reject a format the endpoint does not handle.
+          required: true
+          description: The format of the delivery. It names the schema of the request body, and its version changes only when the body changes in a way a receiver must handle. Check it when one endpoint receives more than one kind of Exa webhook, and reject a format the endpoint does not handle.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MonitorWebhookEvent"
+      responses:
+        2XX:
+          description: The delivery succeeded. Respond within 10 seconds. Any other status, a redirect, or a timeout counts as a failure, and Exa retries the event with increasing delays, up to 20 attempts.
+  websetsEvent:
+    post:
+      operationId: webhooks-event
+      summary: Websets event
+      description: |-
+        Sent to a Webhook's URL for each Event whose type the Webhook subscribes to. The body is the same Event object the Events API returns.
+
+        Verify the `Exa-Signature` header with the `secret` returned when the Webhook was created. Every delivery carries `Exa-Webhook-Format: websets-event.v1`. The `monitor.*` Events here describe Websets monitors, and their `data` differs from the `monitor.*` events a search monitor's webhook receives, which carry `monitor-event.v1`.
+      tags:
+        - Webhooks
+      security: []
+      parameters:
+        - in: header
+          name: Exa-Signature
+          schema:
+            pattern: ^t=\d+,v1=[0-9a-f]{64}$
+            description: Signature of the delivery. `t` is the Unix time in seconds when Exa signed it. `v1` is the hex-encoded HMAC-SHA256 of `{t}.{raw request body}`, keyed with the webhook secret returned when the webhook was created. Compute the same value over the raw body and compare it before trusting the payload.
+            example: t=1757102400,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
+            type: string
+          required: true
+          description: Signature of the delivery. `t` is the Unix time in seconds when Exa signed it. `v1` is the hex-encoded HMAC-SHA256 of `{t}.{raw request body}`, keyed with the webhook secret returned when the webhook was created. Compute the same value over the raw body and compare it before trusting the payload.
+        - in: header
+          name: User-Agent
+          schema:
+            const: Exa-Webhook/1.0
+            description: Identifies the request as an Exa webhook delivery.
+            type: string
+          required: true
+          description: Identifies the request as an Exa webhook delivery.
+        - in: header
+          name: Exa-Webhook-Format
+          schema:
+            const: websets-event.v1
+            description: The format of the delivery. It names the schema of the request body, and its version changes only when the body changes in a way a receiver must handle. Check it when one endpoint receives more than one kind of Exa webhook, and reject a format the endpoint does not handle.
+            type: string
+          required: true
+          description: The format of the delivery. It names the schema of the request body, and its version changes only when the body changes in a way a receiver must handle. Check it when one endpoint receives more than one kind of Exa webhook, and reject a format the endpoint does not handle.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Event"
+      responses:
+        2XX:
+          description: The delivery succeeded. Respond within 10 seconds. Any other status, a redirect, or a timeout counts as a failure, and Exa retries the event with increasing delays, up to 20 attempts.
 components:
   schemas:
     SearchRequest:
@@ -3259,7 +3483,7 @@ components:
             - type: integer
               minimum: 1
               maximum: 100
-              description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact sales (hello@exa.ai) to discuss higher limits.
+              description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact support@exa.ai to discuss higher limits.
               default: 10
             - type: "null"
         moderation:
@@ -3294,7 +3518,7 @@ components:
               title: auto
             - type: string
               const: lite
-              description: Low-cost, low-latency search for real-time and interactive experiences such as chat, voice agents, and autocomplete. Accepts only `query` (a single string), `objective`, `userIdentifier`, `metadata`, `category`, `numResults`, `contents.highlights`, `contents.text`, `contents.snapshotAsOf`, `userLocation`, `includeDomains`, `excludeDomains`, `startPublishedDate`, `endPublishedDate`, `moderation`, and `compliance`; a request that sets any other parameter is rejected. Serves cached content only; it never fetches live, so the freshness options are rejected.
+              description: Low-cost, low-latency search for real-time and interactive experiences such as chat, voice agents, and autocomplete. Accepts only `query` (a single string), `objective`, `userIdentifier`, `metadata`, `category`, `numResults`, `contents.highlights`, `contents.text`, `contents.snapshotAsOf`, `userLocation`, `includeDomains`, `excludeDomains`, `startPublishedDate`, `endPublishedDate`, `moderation`, `compliance`, and `decisions`. A request that sets any other parameter is rejected. Lite serves content directly from Exa’s regularly refreshed search index, without fetching pages at query time. Freshness options that require live fetching are not supported.
               title: lite
             - type: string
               const: deep-lite
@@ -3338,7 +3562,7 @@ components:
             The search mode to use. Defaults to `auto`, a balanced mode recommended for most applications.
 
             - `auto`: The default. A balanced mode that optimizes for both quality and speed and is recommended for most applications.
-            - `lite`: Low-cost, low-latency search for real-time and interactive experiences such as chat, voice agents, and autocomplete. Accepts only `query` (a single string), `objective`, `userIdentifier`, `metadata`, `category`, `numResults`, `contents.highlights`, `contents.text`, `contents.snapshotAsOf`, `userLocation`, `includeDomains`, `excludeDomains`, `startPublishedDate`, `endPublishedDate`, `moderation`, and `compliance`; a request that sets any other parameter is rejected. Serves cached content only; it never fetches live, so the freshness options are rejected.
+            - `lite`: Low-cost, low-latency search for real-time and interactive experiences such as chat, voice agents, and autocomplete. Accepts only `query` (a single string), `objective`, `userIdentifier`, `metadata`, `category`, `numResults`, `contents.highlights`, `contents.text`, `contents.snapshotAsOf`, `userLocation`, `includeDomains`, `excludeDomains`, `startPublishedDate`, `endPublishedDate`, `moderation`, `compliance`, and `decisions`. A request that sets any other parameter is rejected. Lite serves content directly from Exa’s regularly refreshed search index, without fetching pages at query time. Freshness options that require live fetching are not supported.
             - `deep-lite`: Performs lightweight research with synthesized results and a consistent 4-second latency, lower than full deep search.
             - `deep`: Conducts comprehensive multi-step research with synthesis.
             - `instant`: Legacy. Use `lite` instead. Runs a minimum-latency search that trades some search depth for speed. Unlike `lite`, it accepts every search parameter.
@@ -3406,7 +3630,7 @@ components:
             - oneOf:
                 - $ref: "#/components/schemas/OutputSchemaText"
                 - $ref: "#/components/schemas/OutputSchemaObject"
-              description: JSON schema for synthesized output. Supported root types are "text" and "object". When provided, the response includes an output object whose content matches this schema. Works with every search type and adds about 2 seconds of synthesis latency on top of the selected search type. Object schemas are limited to 10 properties in total (nested and array items properties count toward the limit) and 2 levels of nesting, and every array must define items.
+              description: JSON schema for synthesized output. Supported root types are "text" and "object". When provided, the response includes an output object whose content matches this schema. Works with every search type except `lite` and adds about 2 seconds of synthesis latency on top of the selected search type. Object schemas are limited to 10 properties in total (nested and array items properties count toward the limit) and 2 levels of nesting, and every array must define items.
               type: object
               discriminator:
                 propertyName: type
@@ -3434,6 +3658,11 @@ components:
             - type: string
               description: Additional instructions that guide generated output or agent behavior. Use this for source preferences, novelty constraints, duplication constraints, or other behavior guidance.
             - type: "null"
+        decisions:
+          anyOf:
+            - $ref: "#/components/schemas/DecisionsInput"
+            - type: "null"
+          description: Typed questions answered from the search results and returned in `decisions`.
         stream:
           anyOf:
             - type: boolean
@@ -3551,6 +3780,22 @@ components:
                           description: If true, include lightweight HTML tags in returned text instead of plain markdown-style text.
                           default: false
                         - type: "null"
+                    linkStyle:
+                      description: |-
+                        Keeps the page's links in the returned text, in the chosen format. Links are removed from the text when omitted.
+
+                        - `full`: Each link as a markdown link, `[anchor](url)`.
+                        - `citation`: Each link as a numbered reference, `[anchor][n]`, with the URLs listed as `[n]: url` at the end of the text. A `maxCharacters` limit can cut off the list.
+                      oneOf:
+                        - type: string
+                          const: full
+                          description: Each link as a markdown link, `[anchor](url)`.
+                          title: full
+                        - type: string
+                          const: citation
+                          description: "Each link as a numbered reference, `[anchor][n]`, with the URLs listed as `[n]: url` at the end of the text. A `maxCharacters` limit can cut off the list."
+                          title: citation
+                        - type: "null"
                     verbosity:
                       anyOf:
                         - type: string
@@ -3592,7 +3837,7 @@ components:
                           description: Exclude content classified into these semantic page sections. Section classification is best-effort.
                         - type: "null"
                   title: Advanced text options
-                  description: "Advanced options for controlling text extraction. Use this when you need to limit text length or include HTML structure. Set `maxAgeHours: 0` to apply `includeHtmlTags`, `verbosity`, and section filters to freshly fetched content."
+                  description: Advanced options for controlling text extraction. Use this when you need to limit text length or include HTML structure. `verbosity` and section filters apply to any page Exa holds with section structure, whether cached or fetched live.
             - type: "null"
         highlights:
           anyOf:
@@ -3743,7 +3988,7 @@ components:
             - type: integer
               minimum: -1
               maximum: 720
-              description: Maximum age of cached content, in hours, up to 720. Cached content younger than this is used, and older pages are fetched fresh. `0` always fetches fresh content and `-1` always uses the cache. When omitted, cached content is used when available and pages without it are fetched live.
+              description: Maximum age of cached content, in hours, up to 720. Cached content younger than this is used, and older pages are fetched fresh. If that fetch fails, the latest cached copy, when there is one, is returned instead, whatever its age. `0` returns live content, fetched within the last 60 seconds. `-1` always uses the cache. By default, only cached content of any age is used.
             - type: "null"
         snapshotAsOf:
           anyOf:
@@ -3869,6 +4114,155 @@ components:
         - type
       additionalProperties:
         $ref: "#/components/schemas/JsonValue"
+    DecisionsInput:
+      type: object
+      properties:
+        questions:
+          type: object
+          propertyNames:
+            type: string
+            pattern: ^[A-Za-z0-9_-]{1,64}$
+          additionalProperties:
+            $ref: "#/components/schemas/DecisionQuestion"
+          minProperties: 1
+          maxProperties: 100
+          description: 1 to 100 named questions. Each answer is returned under the question's name. Names are 1 to 64 letters, digits, underscores or hyphens. A question's name, instructions and criteria together are at most 5,000 characters, and all questions' together at most 15,000.
+          example:
+            status:
+              type: choice
+              instructions: What is Mailgun's status today?
+              criteria:
+                operating: Still operating as an independent company, private or public
+                acquired: Acquired by or merged into another company
+                shut_down: Shut down or stopped operating
+            sells_to_businesses:
+              type: noul
+              instructions: Does Mailgun sell mainly to businesses rather than to consumers?
+        decisionPrompt:
+          type: string
+          maxLength: 5000
+          pattern: \S
+          description: Guidance applied to every question, such as which company the questions are about or which sources count as evidence. At most 5,000 characters.
+          example: Answer about Mailgun, the company at https://www.mailgun.com. Ignore other companies with a similar name.
+      required:
+        - questions
+      additionalProperties: false
+      description: 'Typed questions answered from the search results and returned in `decisions`, beside the usual `results`. Works with every search type, including `lite`. Not available under HIPAA, including `compliance: "hipaa"`. Such a request is rejected with a 400. When the query, `decisions.decisionPrompt` and `decisions.questions` together are too long to judge beside the results, the request is rejected with a 400 naming what to shorten.'
+      example:
+        questions:
+          status:
+            type: choice
+            instructions: What is Mailgun's status today?
+            criteria:
+              operating: Still operating as an independent company, private or public
+              acquired: Acquired by or merged into another company
+              shut_down: Shut down or stopped operating
+          sells_to_businesses:
+            type: noul
+            instructions: Does Mailgun sell mainly to businesses rather than to consumers?
+        decisionPrompt: Answer about Mailgun, the company at https://www.mailgun.com. Ignore other companies with a similar name.
+    DecisionQuestion:
+      oneOf:
+        - $ref: "#/components/schemas/DecisionNoulQuestion"
+        - $ref: "#/components/schemas/DecisionChoiceQuestion"
+        - $ref: "#/components/schemas/DecisionScoreQuestion"
+      type: object
+      discriminator:
+        propertyName: type
+        mapping:
+          noul: "#/components/schemas/DecisionNoulQuestion"
+          choice: "#/components/schemas/DecisionChoiceQuestion"
+          score: "#/components/schemas/DecisionScoreQuestion"
+    DecisionNoulQuestion:
+      type: object
+      properties:
+        type:
+          type: string
+          const: noul
+        instructions:
+          type: string
+          pattern: \S
+          description: What to decide, in plain language.
+        criteria:
+          description: What makes the statement true and what makes it false.
+          type: object
+          properties:
+            "true":
+              type: string
+              pattern: \S
+              description: When the statement is true.
+            "false":
+              type: string
+              pattern: \S
+              description: When the statement is false.
+          required:
+            - "true"
+            - "false"
+          additionalProperties: false
+      required:
+        - type
+        - instructions
+      additionalProperties: false
+      description: A yes/no question, written as a statement that is true or false. Answered with the probability that it is true.
+    DecisionChoiceQuestion:
+      type: object
+      properties:
+        type:
+          type: string
+          const: choice
+        instructions:
+          type: string
+          pattern: \S
+          description: What to decide, in plain language.
+        criteria:
+          type: object
+          propertyNames:
+            type: string
+            pattern: \S
+          additionalProperties:
+            type: string
+            pattern: \S
+          minProperties: 2
+          maxProperties: 255
+          description: 2 to 255 options. Each key is an option the answer can return, and each value describes when it applies.
+          example:
+            operating: Still operating as an independent company, private or public
+            acquired: Acquired by or merged into another company
+            shut_down: Shut down or stopped operating
+      required:
+        - type
+        - instructions
+        - criteria
+      additionalProperties: false
+      description: A pick among named options. Answered with one option, a probability for each and a confidence.
+    DecisionScoreQuestion:
+      type: object
+      properties:
+        type:
+          type: string
+          const: score
+        instructions:
+          type: string
+          pattern: \S
+          description: What to decide, in plain language.
+        criteria:
+          minItems: 2
+          maxItems: 10
+          type: array
+          items:
+            type: string
+            pattern: \S
+          description: 2 to 10 levels, lowest first. Levels are indexed from 0.
+          example:
+            - Not a software company
+            - Software, but not for developers or data teams
+            - Builds software for developers or data teams
+      required:
+        - type
+        - instructions
+        - criteria
+      additionalProperties: false
+      description: A rating against ordered levels. Answered with the probability-weighted mean of the level indices, a probability for each level and a confidence.
     ContentsRequest:
       type: object
       properties:
@@ -3920,14 +4314,30 @@ components:
                       anyOf:
                         - type: integer
                           minimum: 1
-                          maximum: 1000000
-                          description: Maximum character limit for the full page text. Useful for controlling response size and API costs.
+                          maximum: 5000000
+                          description: Maximum character limit for the full page text. Useful for controlling response size and API costs. Defaults to 5,000,000.
                         - type: "null"
                     includeHtmlTags:
                       anyOf:
                         - type: boolean
                           description: If true, include lightweight HTML tags in returned text instead of plain markdown-style text.
                           default: false
+                        - type: "null"
+                    linkStyle:
+                      description: |-
+                        Keeps the page's links in the returned text, in the chosen format. Links are removed from the text when omitted.
+
+                        - `full`: Each link as a markdown link, `[anchor](url)`.
+                        - `citation`: Each link as a numbered reference, `[anchor][n]`, with the URLs listed as `[n]: url` at the end of the text. A `maxCharacters` limit can cut off the list.
+                      oneOf:
+                        - type: string
+                          const: full
+                          description: Each link as a markdown link, `[anchor](url)`.
+                          title: full
+                        - type: string
+                          const: citation
+                          description: "Each link as a numbered reference, `[anchor][n]`, with the URLs listed as `[n]: url` at the end of the text. A `maxCharacters` limit can cut off the list."
+                          title: citation
                         - type: "null"
                     verbosity:
                       anyOf:
@@ -3970,7 +4380,7 @@ components:
                           description: Exclude content classified into these semantic page sections. Section classification is best-effort.
                         - type: "null"
                   title: Advanced text options
-                  description: "Advanced options for controlling text extraction. Use this when you need to limit text length or include HTML structure. Set `maxAgeHours: 0` to apply `includeHtmlTags`, `verbosity`, and section filters to freshly fetched content."
+                  description: Advanced options for controlling text extraction. Use this when you need to limit text length or include HTML structure. `verbosity` and section filters apply to any page Exa holds with section structure, whether cached or fetched live.
             - type: "null"
         highlights:
           anyOf:
@@ -4117,7 +4527,7 @@ components:
             - type: integer
               minimum: -1
               maximum: 720
-              description: Maximum age of cached content, in hours, up to 720. Cached content younger than this is used, and older pages are fetched fresh. `0` always fetches fresh content and `-1` always uses the cache. When omitted, cached content is used when available and pages without it are fetched live.
+              description: Maximum age of cached content, in hours, up to 720. Cached content younger than this is used, and older pages are fetched fresh. If that fetch fails, the latest cached copy, when there is one, is returned instead, whatever its age. `0` returns live content, fetched within the last 60 seconds. `-1` always uses the cache. When omitted, a cached copy of any age is used when available, and pages without one are fetched live.
             - type: "null"
         snapshotAsOf:
           anyOf:
@@ -4350,7 +4760,7 @@ components:
             - type: integer
               minimum: 1
               maximum: 100
-              description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact sales (hello@exa.ai) to discuss higher limits.
+              description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact support@exa.ai to discuss higher limits.
               default: 10
             - type: "null"
         contents:
@@ -4422,6 +4832,11 @@ components:
     CreateSearchMonitorParameters:
       type: object
       properties:
+        type:
+          type: string
+          const: search
+        url:
+          not: {}
         name:
           type: string
           description: An optional name for the monitor
@@ -4454,7 +4869,7 @@ components:
           type: integer
           minimum: 1
           maximum: 100
-          description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact sales (hello@exa.ai) to discuss higher limits.
+          description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact support@exa.ai to discuss higher limits.
           default: 10
         includeDomains:
           description: Restrict search results to these domains.
@@ -4536,7 +4951,7 @@ components:
                       description: Exclude content classified into these semantic page sections. Section classification is best-effort.
                     - type: "null"
               title: Advanced text options
-              description: "Advanced options for controlling text extraction. Use this when you need to limit text length or include HTML structure. Set `maxAgeHours: 0` to apply `includeHtmlTags`, `verbosity`, and section filters to freshly fetched content."
+              description: Advanced options for controlling text extraction. Use this when you need to limit text length or include HTML structure. `verbosity` and section filters apply to any page Exa holds with section structure, whether cached or fetched live.
         highlights:
           description: Text snippets the LLM identifies as most relevant from each page.
           oneOf:
@@ -4654,17 +5069,6 @@ components:
                   deprecated: true
                 - type: "null"
           description: Extra parameters to pass.
-        livecrawl:
-          description: Crawl strategy for fetching page content
-          oneOf:
-            - type: string
-              enum:
-                - never
-                - always
-                - fallback
-                - preferred
-            - type: string
-              const: auto
         livecrawlTimeout:
           type: integer
           exclusiveMinimum: 0
@@ -4675,7 +5079,7 @@ components:
           type: integer
           minimum: -1
           maximum: 720
-          description: Maximum age of cached content, in hours, up to 720. Cached content younger than this is used, and older pages are fetched fresh. `0` always fetches fresh content and `-1` always uses the cache. When omitted, cached content is used when available and pages without it are fetched live.
+          description: Maximum age of cached content, in hours, up to 720. Cached content younger than this is used, and older pages are fetched fresh. If that fetch fails, the latest cached copy, when there is one, is returned instead, whatever its age. `0` returns live content, fetched within the last 60 seconds. `-1` always uses the cache. By default, only cached content of any age is used.
         filterEmptyResults:
           type: boolean
           description: Filter out results with no content
@@ -4726,6 +5130,20 @@ components:
               x-exa-replacement:
                 - highlights
                 - text
+        livecrawl:
+          description: Deprecated. Use `maxAgeHours` instead. Does not guarantee freshly fetched content. Cannot be combined with `maxAgeHours`.
+          x-exa-lifecycle: deprecated
+          deprecated: true
+          x-exa-replacement: maxAgeHours
+          oneOf:
+            - type: string
+              enum:
+                - never
+                - always
+                - fallback
+                - preferred
+            - type: string
+              const: auto
       description: Content extraction options applied to each search result. All fields are optional.
     SummaryWithMaxTokensOptions:
       type: object
@@ -4760,7 +5178,7 @@ components:
         - oneOf:
             - $ref: "#/components/schemas/OutputSchemaText"
             - $ref: "#/components/schemas/OutputSchemaObject"
-          description: JSON schema for synthesized output. Supported root types are "text" and "object". When provided, the response includes an output object whose content matches this schema. Works with every search type and adds about 2 seconds of synthesis latency on top of the selected search type. Object schemas are limited to 10 properties in total (nested and array items properties count toward the limit) and 2 levels of nesting, and every array must define items.
+          description: JSON schema for synthesized output. Supported root types are "text" and "object". When provided, the response includes an output object whose content matches this schema. Works with every search type except `lite` and adds about 2 seconds of synthesis latency on top of the selected search type. Object schemas are limited to 10 properties in total (nested and array items properties count toward the limit) and 2 levels of nesting, and every array must define items.
           type: object
           discriminator:
             propertyName: type
@@ -4775,7 +5193,7 @@ components:
         url:
           type: string
           format: uri
-          description: The HTTPS URL to receive webhook events. Must not point to localhost or private IP ranges.
+          description: The HTTPS URL to receive webhook events. Must be a public host. Localhost, private IP ranges, `.local` domains, `example.com` and its subdomains are rejected.
         events:
           type: array
           items:
@@ -4789,6 +5207,254 @@ components:
           description: Which events to subscribe to. Defaults to all events if not specified.
       required:
         - url
+    CreateUrlMonitorParameters:
+      type: object
+      properties:
+        name:
+          type: string
+          description: An optional name for the monitor
+        trigger:
+          $ref: "#/components/schemas/SearchMonitorTrigger"
+        metadata:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: string
+          description: Optional key-value metadata. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+        webhook:
+          $ref: "#/components/schemas/SearchMonitorWebhook"
+        type:
+          type: string
+          const: url
+        url:
+          type: string
+          maxLength: 2048
+          format: uri
+          description: The HTTP or HTTPS URL to check.
+        urls:
+          minItems: 1
+          maxItems: 100
+          type: array
+          items:
+            type: string
+            maxLength: 2048
+            format: uri
+            description: The HTTP or HTTPS URL to check.
+          description: Unique pages to check, in response order. Send either url or urls, not both.
+          uniqueItems: true
+        instructions:
+          type: string
+          maxLength: 4096
+          description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+        outputSchema:
+          $ref: "#/components/schemas/SearchMonitorOutputSchema"
+      required:
+        - webhook
+        - type
+      additionalProperties: false
+      examples:
+        - type: url
+          urls:
+            - https://shop.example.com/ipad
+            - https://shop.example.com/pencil
+          webhook:
+            url: https://hooks.acme.io/monitors
+        - type: url
+          urls:
+            - https://shop.example.com/ipad
+            - https://shop.example.com/pencil
+          webhook:
+            url: https://hooks.acme.io/monitors
+          instructions: Report price changes.
+        - type: url
+          urls:
+            - https://shop.example.com/ipad
+            - https://shop.example.com/pencil
+          webhook:
+            url: https://hooks.acme.io/monitors
+          outputSchema:
+            type: object
+            properties:
+              price:
+                type: number
+            required:
+              - price
+        - type: url
+          urls:
+            - https://shop.example.com/ipad
+            - https://shop.example.com/pencil
+          webhook:
+            url: https://hooks.acme.io/monitors
+          instructions: Report price changes.
+          outputSchema:
+            type: object
+            properties:
+              price:
+                type: number
+            required:
+              - price
+      oneOf:
+        - type: object
+          properties:
+            name:
+              type: string
+              description: An optional name for the monitor
+            trigger:
+              $ref: "#/components/schemas/SearchMonitorTrigger"
+            metadata:
+              type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Optional key-value metadata. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+            webhook:
+              $ref: "#/components/schemas/SearchMonitorWebhook"
+            type:
+              type: string
+              const: url
+            url:
+              type: string
+              maxLength: 2048
+              format: uri
+              description: The HTTP or HTTPS URL to check.
+            instructions:
+              type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            outputSchema:
+              $ref: "#/components/schemas/SearchMonitorOutputSchema"
+          required:
+            - webhook
+            - type
+            - url
+          additionalProperties: false
+          id: CreateUrlMonitorParameters
+          examples:
+            - type: url
+              urls:
+                - https://shop.example.com/ipad
+                - https://shop.example.com/pencil
+              webhook:
+                url: https://hooks.acme.io/monitors
+            - type: url
+              urls:
+                - https://shop.example.com/ipad
+                - https://shop.example.com/pencil
+              webhook:
+                url: https://hooks.acme.io/monitors
+              instructions: Report price changes.
+            - type: url
+              urls:
+                - https://shop.example.com/ipad
+                - https://shop.example.com/pencil
+              webhook:
+                url: https://hooks.acme.io/monitors
+              outputSchema:
+                type: object
+                properties:
+                  price:
+                    type: number
+                required:
+                  - price
+            - type: url
+              urls:
+                - https://shop.example.com/ipad
+                - https://shop.example.com/pencil
+              webhook:
+                url: https://hooks.acme.io/monitors
+              instructions: Report price changes.
+              outputSchema:
+                type: object
+                properties:
+                  price:
+                    type: number
+                required:
+                  - price
+        - type: object
+          properties:
+            name:
+              type: string
+              description: An optional name for the monitor
+            trigger:
+              $ref: "#/components/schemas/SearchMonitorTrigger"
+            metadata:
+              type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Optional key-value metadata. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+            webhook:
+              $ref: "#/components/schemas/SearchMonitorWebhook"
+            type:
+              type: string
+              const: url
+            urls:
+              minItems: 1
+              maxItems: 100
+              type: array
+              items:
+                type: string
+                maxLength: 2048
+                format: uri
+                description: The HTTP or HTTPS URL to check.
+              description: Unique pages to check, in response order. Send either url or urls, not both.
+              uniqueItems: true
+            instructions:
+              type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            outputSchema:
+              $ref: "#/components/schemas/SearchMonitorOutputSchema"
+          required:
+            - webhook
+            - type
+            - urls
+          additionalProperties: false
+          id: CreateUrlMonitorParameters
+          examples:
+            - type: url
+              urls:
+                - https://shop.example.com/ipad
+                - https://shop.example.com/pencil
+              webhook:
+                url: https://hooks.acme.io/monitors
+            - type: url
+              urls:
+                - https://shop.example.com/ipad
+                - https://shop.example.com/pencil
+              webhook:
+                url: https://hooks.acme.io/monitors
+              instructions: Report price changes.
+            - type: url
+              urls:
+                - https://shop.example.com/ipad
+                - https://shop.example.com/pencil
+              webhook:
+                url: https://hooks.acme.io/monitors
+              outputSchema:
+                type: object
+                properties:
+                  price:
+                    type: number
+                required:
+                  - price
+            - type: url
+              urls:
+                - https://shop.example.com/ipad
+                - https://shop.example.com/pencil
+              webhook:
+                url: https://hooks.acme.io/monitors
+              instructions: Report price changes.
+              outputSchema:
+                type: object
+                properties:
+                  price:
+                    type: number
+                required:
+                  - price
     BatchMonitorsRequest:
       type: object
       properties:
@@ -4802,6 +5468,16 @@ components:
         filter:
           type: object
           properties:
+            type:
+              description: Defaults to search monitors. Pass url for URL monitors or all for both.
+              default: search
+              oneOf:
+                - type: string
+                  const: search
+                - type: string
+                  const: url
+                - type: string
+                  const: all
             name:
               type: string
               maxLength: 250
@@ -4838,6 +5514,10 @@ components:
     UpdateSearchMonitorParameters:
       type: object
       properties:
+        type:
+          not: {}
+        url:
+          not: {}
         name:
           anyOf:
             - type: string
@@ -4860,7 +5540,7 @@ components:
               type: integer
               minimum: 1
               maximum: 100
-              description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact sales (hello@exa.ai) to discuss higher limits.
+              description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact support@exa.ai to discuss higher limits.
               default: 10
             includeDomains:
               description: Restrict search results to these domains.
@@ -4907,7 +5587,7 @@ components:
             url:
               type: string
               format: uri
-              description: The HTTPS URL to receive webhook events. Must not point to localhost or private IP ranges.
+              description: The HTTPS URL to receive webhook events. Must be a public host. Localhost, private IP ranges, `.local` domains, `example.com` and its subdomains are rejected.
             events:
               type: array
               items:
@@ -4920,6 +5600,201 @@ components:
                   - monitor.run.completed
               description: Which events to subscribe to. Defaults to all events if not specified.
           description: Partial webhook params to merge. All fields are optional for updates.
+        urls:
+          not: {}
+        instructions:
+          not: {}
+    UpdateUrlMonitorParameters:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - active
+            - paused
+          description: Update the monitor status (can only set to `active` or `paused`)
+        metadata:
+          anyOf:
+            - type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Caller-provided key-value metadata for your own tracking.
+            - type: "null"
+          description: Update metadata. Set to null to remove. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+        webhook:
+          type: object
+          properties:
+            url:
+              type: string
+              format: uri
+              description: The HTTPS URL to receive webhook events. Must be a public host. Localhost, private IP ranges, `.local` domains, `example.com` and its subdomains are rejected.
+            events:
+              type: array
+              items:
+                type: string
+                enum:
+                  - monitor.created
+                  - monitor.updated
+                  - monitor.deleted
+                  - monitor.run.created
+                  - monitor.run.completed
+              description: Which events to subscribe to. Defaults to all events if not specified.
+          description: Partial webhook params to merge. All fields are optional for updates.
+        name:
+          type: string
+          description: Update the monitor name
+        url:
+          type: string
+          maxLength: 2048
+          format: uri
+          description: The HTTP or HTTPS URL to check.
+        instructions:
+          description: What changes to report. Set to null to clear the instructions.
+          anyOf:
+            - type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            - type: "null"
+        trigger:
+          anyOf:
+            - $ref: "#/components/schemas/SearchMonitorTrigger"
+            - type: "null"
+          description: Update the schedule. Set to null to remove the schedule.
+        outputSchema:
+          $ref: "#/components/schemas/SearchMonitorOutputSchema"
+      required:
+        - url
+      additionalProperties: false
+      description: Updates a URL monitor. The monitor type cannot be changed.
+    UpdateUrlMonitorTargetsParameters:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - active
+            - paused
+          description: Update the monitor status (can only set to `active` or `paused`)
+        metadata:
+          anyOf:
+            - type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Caller-provided key-value metadata for your own tracking.
+            - type: "null"
+          description: Update metadata. Set to null to remove. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+        webhook:
+          type: object
+          properties:
+            url:
+              type: string
+              format: uri
+              description: The HTTPS URL to receive webhook events. Must be a public host. Localhost, private IP ranges, `.local` domains, `example.com` and its subdomains are rejected.
+            events:
+              type: array
+              items:
+                type: string
+                enum:
+                  - monitor.created
+                  - monitor.updated
+                  - monitor.deleted
+                  - monitor.run.created
+                  - monitor.run.completed
+              description: Which events to subscribe to. Defaults to all events if not specified.
+          description: Partial webhook params to merge. All fields are optional for updates.
+        name:
+          type: string
+          description: Update the monitor name
+        urls:
+          minItems: 1
+          maxItems: 100
+          type: array
+          items:
+            type: string
+            maxLength: 2048
+            format: uri
+            description: The HTTP or HTTPS URL to check.
+          description: Unique pages to check, in response order. Send either url or urls, not both.
+          uniqueItems: true
+        instructions:
+          description: What changes to report. Set to null to clear the instructions.
+          anyOf:
+            - type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            - type: "null"
+        trigger:
+          anyOf:
+            - $ref: "#/components/schemas/SearchMonitorTrigger"
+            - type: "null"
+          description: Update the schedule. Set to null to remove the schedule.
+        outputSchema:
+          $ref: "#/components/schemas/SearchMonitorOutputSchema"
+      required:
+        - urls
+      additionalProperties: false
+    UpdateUrlMonitorInstructionsParameters:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - active
+            - paused
+          description: Update the monitor status (can only set to `active` or `paused`)
+        metadata:
+          anyOf:
+            - type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Caller-provided key-value metadata for your own tracking.
+            - type: "null"
+          description: Update metadata. Set to null to remove. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+        webhook:
+          type: object
+          properties:
+            url:
+              type: string
+              format: uri
+              description: The HTTPS URL to receive webhook events. Must be a public host. Localhost, private IP ranges, `.local` domains, `example.com` and its subdomains are rejected.
+            events:
+              type: array
+              items:
+                type: string
+                enum:
+                  - monitor.created
+                  - monitor.updated
+                  - monitor.deleted
+                  - monitor.run.created
+                  - monitor.run.completed
+              description: Which events to subscribe to. Defaults to all events if not specified.
+          description: Partial webhook params to merge. All fields are optional for updates.
+        name:
+          type: string
+          description: Update the monitor name
+        instructions:
+          description: What changes to report. Set to null to clear the instructions.
+          anyOf:
+            - type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            - type: "null"
+        trigger:
+          anyOf:
+            - $ref: "#/components/schemas/SearchMonitorTrigger"
+            - type: "null"
+          description: Update the schedule. Set to null to remove the schedule.
+        outputSchema:
+          $ref: "#/components/schemas/SearchMonitorOutputSchema"
+      required:
+        - instructions
+      additionalProperties: false
     CreateAgentRunRequest:
       type: object
       properties:
@@ -4992,6 +5867,9 @@ components:
             - type: "null"
           description: "An opaque ID your platform assigns to the end user this request is made for, such as a UUID. Lets Exa attribute usage to that end user rather than your whole team. Must not contain personal information such as an email address, phone number, username, or name. Hash such values before sending them. 1 to 64 characters: letters, digits, underscores, and hyphens. Retained even when your team has Zero Data Retention enabled. Does not affect results."
           example: 7f3a9c52-1d4e-4b8a-9e60-2c5d8a1f0b37
+        browse:
+          type: boolean
+          description: Lets the Agent use a cloud browser during the run when search and page contents can't answer. Only used with `auto` and `ultra` effort. Off by default.
       required:
         - query
     AgentEffort:
@@ -5029,11 +5907,11 @@ components:
       properties:
         maxCostDollars:
           type: number
-          description: Maximum amount this run can spend in US dollars. Accepts $1–$100 and applies only to `auto` and `ultra`; when omitted, the default cap is $5 for `auto` and $20 for `ultra`.
+          description: Accepts $1 to $100. For `auto` and `ultra`, caps total run cost with default caps of $5 and $20 respectively. For fixed efforts, caps contact-enrichment calls using the budget remaining after the fixed request price, without limiting research or reasoning steps. Fixed efforts have no default cap, and an explicit cap must cover the fixed request price.
         maxDurationSeconds:
           type: integer
           description: 'Soft wall-clock ceiling for the run in seconds. Accepts 300–10,800 (5 minutes to 3 hours) and applies only to `ultra`. As the run approaches the limit, the agent stops starting new work and returns what it has found with `stopReason: "time_limit_reached"`.'
-      description: Optional per-run spending and duration limits for the metered `auto` and `ultra` efforts. Runs that finish early may cost less than the limit.
+      description: Per-run cost or contact-enrichment limits, depending on effort, and an `ultra` duration limit.
     CreateBatchRequest:
       type: object
       properties:
@@ -5144,6 +6022,8 @@ components:
         searchTime:
           type: number
           description: Server-side processing time in milliseconds. May exclude output synthesis time, so it can be lower than end-to-end latency.
+        decisions:
+          $ref: "#/components/schemas/SearchDecisionsOutput"
         warnings:
           description: Warnings about the request, such as a field that has no effect. Log them; do not pass them to a model. Omitted when there are none.
           type: array
@@ -5189,6 +6069,8 @@ components:
         searchTime:
           type: number
           description: Server-side processing time in milliseconds. May exclude output synthesis time, so it can be lower than end-to-end latency.
+        decisions:
+          $ref: "#/components/schemas/SearchDecisionsOutput"
         warnings:
           description: Warnings about the request, such as a field that has no effect. Log them; do not pass them to a model. Omitted when there are none.
           type: array
@@ -5385,7 +6267,7 @@ components:
                 description: The URL of the search result.
                 format: uri
               publishedDate:
-                description: An estimate of the creation date, from parsing HTML content. Format is YYYY-MM-DD.
+                description: An estimate of the creation date, from parsing HTML content, as an ISO 8601 date-time in UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). A date known only to the day has the time `00:00:00.000Z`.
                 format: date-time
                 type: string
               author:
@@ -5452,7 +6334,7 @@ components:
           description: The URL of the search result.
           format: uri
         publishedDate:
-          description: An estimate of the creation date, from parsing HTML content. Format is YYYY-MM-DD.
+          description: An estimate of the creation date, from parsing HTML content, as an ISO 8601 date-time in UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). A date known only to the day has the time `00:00:00.000Z`.
           format: date-time
           type: string
         author:
@@ -5479,12 +6361,6 @@ components:
           type: array
           items:
             type: string
-        highlightScores:
-          description: Array of cosine similarity scores for each highlighted snippet.
-          type: array
-          items:
-            type: number
-            format: float
         summary:
           description: Summary of the webpage.
           type: string
@@ -5502,7 +6378,7 @@ components:
                 description: The URL of the search result.
                 format: uri
               publishedDate:
-                description: An estimate of the creation date, from parsing HTML content. Format is YYYY-MM-DD.
+                description: An estimate of the creation date, from parsing HTML content, as an ISO 8601 date-time in UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). A date known only to the day has the time `00:00:00.000Z`.
                 format: date-time
                 type: string
               author:
@@ -5615,6 +6491,10 @@ components:
         id:
           type: string
           description: The unique identifier for the monitor
+        type:
+          type: string
+          const: search
+          description: The type of monitor.
         name:
           anyOf:
             - type: string
@@ -5626,7 +6506,7 @@ components:
             - active
             - paused
             - disabled
-          description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors can only be triggered manually. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
+          description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors do not run and must be set back to `active` before triggering. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
         search:
           $ref: "#/components/schemas/SearchMonitorSearchOutput"
         trigger:
@@ -5668,6 +6548,7 @@ components:
           description: The secret used to verify webhook signatures. This is only returned once at creation time. Store it securely.
       required:
         - id
+        - type
         - name
         - status
         - search
@@ -5680,13 +6561,278 @@ components:
         - updatedAt
         - webhookSecret
       additionalProperties: false
+    CreateUrlMonitorResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The unique identifier for the monitor
+        type:
+          type: string
+          const: url
+          description: The type of monitor.
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: An optional display name
+        status:
+          type: string
+          enum:
+            - active
+            - paused
+            - disabled
+          description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors do not run and must be set back to `active` before triggering. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
+        trigger:
+          anyOf:
+            - $ref: "#/components/schemas/SearchMonitorTriggerOutput"
+            - type: "null"
+          description: The interval-based schedule for automatic runs. Null if no schedule is set.
+        metadata:
+          anyOf:
+            - type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Caller-provided key-value metadata for your own tracking.
+            - type: "null"
+          description: Optional key-value metadata for your own tracking. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+        webhook:
+          $ref: "#/components/schemas/SearchMonitorWebhookOutput"
+        nextRunAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the next scheduled run will occur. Null if no trigger is set.
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+          description: When the monitor was created
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the monitor was last updated
+        url:
+          type: string
+          maxLength: 2048
+          format: uri
+          description: The HTTP or HTTPS URL to check.
+        urls:
+          minItems: 1
+          maxItems: 100
+          type: array
+          items:
+            type: string
+            maxLength: 2048
+            format: uri
+            description: The HTTP or HTTPS URL to check.
+          description: Unique pages to check, in response order. Send either url or urls, not both.
+          uniqueItems: true
+        instructions:
+          type: string
+          maxLength: 4096
+          description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+        outputSchema:
+          $ref: "#/components/schemas/SearchMonitorOutputSchemaOutput"
+        webhookSecret:
+          type: string
+          description: The secret used to verify webhook signatures. This is only returned once at creation time. Store it securely.
+      required:
+        - id
+        - type
+        - name
+        - status
+        - trigger
+        - metadata
+        - webhook
+        - nextRunAt
+        - createdAt
+        - updatedAt
+        - webhookSecret
+      additionalProperties: false
+      oneOf:
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the monitor
+            type:
+              type: string
+              const: url
+              description: The type of monitor.
+            name:
+              anyOf:
+                - type: string
+                - type: "null"
+              description: An optional display name
+            status:
+              type: string
+              enum:
+                - active
+                - paused
+                - disabled
+              description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors do not run and must be set back to `active` before triggering. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
+            trigger:
+              anyOf:
+                - $ref: "#/components/schemas/SearchMonitorTriggerOutput"
+                - type: "null"
+              description: The interval-based schedule for automatic runs. Null if no schedule is set.
+            metadata:
+              anyOf:
+                - type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties:
+                    type: string
+                  description: Caller-provided key-value metadata for your own tracking.
+                - type: "null"
+              description: Optional key-value metadata for your own tracking. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+            webhook:
+              $ref: "#/components/schemas/SearchMonitorWebhookOutput"
+            nextRunAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              description: When the next scheduled run will occur. Null if no trigger is set.
+              format: date-time
+            createdAt:
+              type: string
+              format: date-time
+              description: When the monitor was created
+            updatedAt:
+              type: string
+              format: date-time
+              description: When the monitor was last updated
+            url:
+              type: string
+              maxLength: 2048
+              format: uri
+              description: The HTTP or HTTPS URL to check.
+            instructions:
+              type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            outputSchema:
+              $ref: "#/components/schemas/SearchMonitorOutputSchemaOutput"
+            webhookSecret:
+              type: string
+              description: The secret used to verify webhook signatures. This is only returned once at creation time. Store it securely.
+          required:
+            - id
+            - type
+            - name
+            - status
+            - trigger
+            - metadata
+            - webhook
+            - nextRunAt
+            - createdAt
+            - updatedAt
+            - webhookSecret
+            - url
+          additionalProperties: false
+          id: CreateUrlMonitorResponse
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the monitor
+            type:
+              type: string
+              const: url
+              description: The type of monitor.
+            name:
+              anyOf:
+                - type: string
+                - type: "null"
+              description: An optional display name
+            status:
+              type: string
+              enum:
+                - active
+                - paused
+                - disabled
+              description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors do not run and must be set back to `active` before triggering. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
+            trigger:
+              anyOf:
+                - $ref: "#/components/schemas/SearchMonitorTriggerOutput"
+                - type: "null"
+              description: The interval-based schedule for automatic runs. Null if no schedule is set.
+            metadata:
+              anyOf:
+                - type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties:
+                    type: string
+                  description: Caller-provided key-value metadata for your own tracking.
+                - type: "null"
+              description: Optional key-value metadata for your own tracking. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+            webhook:
+              $ref: "#/components/schemas/SearchMonitorWebhookOutput"
+            nextRunAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              description: When the next scheduled run will occur. Null if no trigger is set.
+              format: date-time
+            createdAt:
+              type: string
+              format: date-time
+              description: When the monitor was created
+            updatedAt:
+              type: string
+              format: date-time
+              description: When the monitor was last updated
+            urls:
+              minItems: 1
+              maxItems: 100
+              type: array
+              items:
+                type: string
+                maxLength: 2048
+                format: uri
+                description: The HTTP or HTTPS URL to check.
+              description: Unique pages to check, in response order. Send either url or urls, not both.
+              uniqueItems: true
+            instructions:
+              type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            outputSchema:
+              $ref: "#/components/schemas/SearchMonitorOutputSchemaOutput"
+            webhookSecret:
+              type: string
+              description: The secret used to verify webhook signatures. This is only returned once at creation time. Store it securely.
+          required:
+            - id
+            - type
+            - name
+            - status
+            - trigger
+            - metadata
+            - webhook
+            - nextRunAt
+            - createdAt
+            - updatedAt
+            - webhookSecret
+            - urls
+          additionalProperties: false
+          id: CreateUrlMonitorResponse
     ListSearchMonitorsResponse:
       type: object
       properties:
         data:
           type: array
           items:
-            $ref: "#/components/schemas/SearchMonitor"
+            oneOf:
+              - $ref: "#/components/schemas/SearchMonitor"
+              - $ref: "#/components/schemas/UrlMonitor"
           description: The list of monitors
         hasMore:
           type: boolean
@@ -5706,6 +6852,10 @@ components:
         id:
           type: string
           description: The unique identifier for the monitor
+        type:
+          type: string
+          const: search
+          description: The type of monitor.
         name:
           anyOf:
             - type: string
@@ -5717,7 +6867,7 @@ components:
             - active
             - paused
             - disabled
-          description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors can only be triggered manually. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
+          description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors do not run and must be set back to `active` before triggering. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
         search:
           $ref: "#/components/schemas/SearchMonitorSearchOutput"
         trigger:
@@ -5756,6 +6906,7 @@ components:
           description: When the monitor was last updated
       required:
         - id
+        - type
         - name
         - status
         - search
@@ -5767,6 +6918,257 @@ components:
         - createdAt
         - updatedAt
       additionalProperties: false
+    UrlMonitor:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The unique identifier for the monitor
+        type:
+          type: string
+          const: url
+          description: The type of monitor.
+        name:
+          anyOf:
+            - type: string
+            - type: "null"
+          description: An optional display name
+        status:
+          type: string
+          enum:
+            - active
+            - paused
+            - disabled
+          description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors do not run and must be set back to `active` before triggering. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
+        trigger:
+          anyOf:
+            - $ref: "#/components/schemas/SearchMonitorTriggerOutput"
+            - type: "null"
+          description: The interval-based schedule for automatic runs. Null if no schedule is set.
+        metadata:
+          anyOf:
+            - type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Caller-provided key-value metadata for your own tracking.
+            - type: "null"
+          description: Optional key-value metadata for your own tracking. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+        webhook:
+          $ref: "#/components/schemas/SearchMonitorWebhookOutput"
+        nextRunAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the next scheduled run will occur. Null if no trigger is set.
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+          description: When the monitor was created
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the monitor was last updated
+        url:
+          type: string
+          maxLength: 2048
+          format: uri
+          description: The HTTP or HTTPS URL to check.
+        urls:
+          minItems: 1
+          maxItems: 100
+          type: array
+          items:
+            type: string
+            maxLength: 2048
+            format: uri
+            description: The HTTP or HTTPS URL to check.
+          description: Unique pages to check, in response order. Send either url or urls, not both.
+          uniqueItems: true
+        instructions:
+          type: string
+          maxLength: 4096
+          description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+        outputSchema:
+          $ref: "#/components/schemas/SearchMonitorOutputSchemaOutput"
+      required:
+        - id
+        - type
+        - name
+        - status
+        - trigger
+        - metadata
+        - webhook
+        - nextRunAt
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      oneOf:
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the monitor
+            type:
+              type: string
+              const: url
+              description: The type of monitor.
+            name:
+              anyOf:
+                - type: string
+                - type: "null"
+              description: An optional display name
+            status:
+              type: string
+              enum:
+                - active
+                - paused
+                - disabled
+              description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors do not run and must be set back to `active` before triggering. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
+            trigger:
+              anyOf:
+                - $ref: "#/components/schemas/SearchMonitorTriggerOutput"
+                - type: "null"
+              description: The interval-based schedule for automatic runs. Null if no schedule is set.
+            metadata:
+              anyOf:
+                - type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties:
+                    type: string
+                  description: Caller-provided key-value metadata for your own tracking.
+                - type: "null"
+              description: Optional key-value metadata for your own tracking. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+            webhook:
+              $ref: "#/components/schemas/SearchMonitorWebhookOutput"
+            nextRunAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              description: When the next scheduled run will occur. Null if no trigger is set.
+              format: date-time
+            createdAt:
+              type: string
+              format: date-time
+              description: When the monitor was created
+            updatedAt:
+              type: string
+              format: date-time
+              description: When the monitor was last updated
+            url:
+              type: string
+              maxLength: 2048
+              format: uri
+              description: The HTTP or HTTPS URL to check.
+            instructions:
+              type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            outputSchema:
+              $ref: "#/components/schemas/SearchMonitorOutputSchemaOutput"
+          required:
+            - id
+            - type
+            - name
+            - status
+            - trigger
+            - metadata
+            - webhook
+            - nextRunAt
+            - createdAt
+            - updatedAt
+            - url
+          additionalProperties: false
+          id: UrlMonitor
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the monitor
+            type:
+              type: string
+              const: url
+              description: The type of monitor.
+            name:
+              anyOf:
+                - type: string
+                - type: "null"
+              description: An optional display name
+            status:
+              type: string
+              enum:
+                - active
+                - paused
+                - disabled
+              description: The status of the monitor. `active` monitors run on schedule and can be triggered manually. `paused` monitors do not run and must be set back to `active` before triggering. `disabled` monitors are auto-disabled after 10 consecutive authentication failures.
+            trigger:
+              anyOf:
+                - $ref: "#/components/schemas/SearchMonitorTriggerOutput"
+                - type: "null"
+              description: The interval-based schedule for automatic runs. Null if no schedule is set.
+            metadata:
+              anyOf:
+                - type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties:
+                    type: string
+                  description: Caller-provided key-value metadata for your own tracking.
+                - type: "null"
+              description: Optional key-value metadata for your own tracking. Echoed back in webhook deliveries so you can route updates to systems like Slack.
+            webhook:
+              $ref: "#/components/schemas/SearchMonitorWebhookOutput"
+            nextRunAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: "null"
+              description: When the next scheduled run will occur. Null if no trigger is set.
+              format: date-time
+            createdAt:
+              type: string
+              format: date-time
+              description: When the monitor was created
+            updatedAt:
+              type: string
+              format: date-time
+              description: When the monitor was last updated
+            urls:
+              minItems: 1
+              maxItems: 100
+              type: array
+              items:
+                type: string
+                maxLength: 2048
+                format: uri
+                description: The HTTP or HTTPS URL to check.
+              description: Unique pages to check, in response order. Send either url or urls, not both.
+              uniqueItems: true
+            instructions:
+              type: string
+              maxLength: 4096
+              description: Only report changes that satisfy these instructions. Omit to report any text change. Up to 4096 characters. Changing instructions starts a new baseline. Changing only outputSchema preserves it.
+            outputSchema:
+              $ref: "#/components/schemas/SearchMonitorOutputSchemaOutput"
+          required:
+            - id
+            - type
+            - name
+            - status
+            - trigger
+            - metadata
+            - webhook
+            - nextRunAt
+            - createdAt
+            - updatedAt
+            - urls
+          additionalProperties: false
+          id: UrlMonitor
     BatchMonitorsResponse:
       type: object
       properties:
@@ -5790,7 +7192,7 @@ components:
           description: Whether this was a dry run
         has_more:
           type: boolean
-          description: Whether there are more monitors matching the filter. If `true`, repeat the request to process the next batch.
+          description: Whether there are more monitors matching the filter. If `true`, repeat the request to process the next batch (for `pause` or `unpause`, include `filter.status` so each repeat advances past already-updated monitors).
       required:
         - action
         - affected
@@ -5813,7 +7215,9 @@ components:
         data:
           type: array
           items:
-            $ref: "#/components/schemas/SearchMonitorRun"
+            oneOf:
+              - $ref: "#/components/schemas/SearchMonitorRun"
+              - $ref: "#/components/schemas/UrlMonitorRun"
           description: The list of runs
         hasMore:
           type: boolean
@@ -5836,6 +7240,10 @@ components:
         monitorId:
           type: string
           description: The monitor this run belongs to
+        type:
+          type: string
+          const: search
+          description: The type of monitor that produced the run.
         status:
           type: string
           enum:
@@ -5909,6 +7317,7 @@ components:
       required:
         - id
         - monitorId
+        - type
         - status
         - output
         - failReason
@@ -5979,6 +7388,231 @@ components:
             - type: "null"
           description: Field-level citations with confidence levels
       additionalProperties: false
+    UrlMonitorRun:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The unique identifier for the run
+        monitorId:
+          type: string
+          description: The monitor this run belongs to
+        type:
+          type: string
+          const: url
+          description: The type of monitor that produced the run.
+        status:
+          type: string
+          enum:
+            - pending
+            - running
+            - completed
+            - failed
+            - cancelled
+          description: The status of the run
+        output:
+          anyOf:
+            - $ref: "#/components/schemas/UrlChangeOutput"
+            - type: "null"
+          description: The output of the run. Null until the run completes.
+        failReason:
+          anyOf:
+            - type: string
+              enum:
+                - api_key_invalid
+                - insufficient_credits
+                - invalid_params
+                - rate_limited
+                - source_not_available
+                - forbidden
+                - search_unavailable
+                - search_failed
+                - internal_error
+            - type: "null"
+          description: The reason the run failed. Null unless status is `failed`. `source_not_available` means the search requested a domain Exa cannot return (remove it from the search), and `forbidden` means the request was otherwise not permitted.
+        startedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run started executing
+          format: date-time
+        completedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run completed successfully
+          format: date-time
+        failedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run failed
+          format: date-time
+        cancelledAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run was cancelled
+          format: date-time
+        durationMs:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Total execution time in milliseconds
+        createdAt:
+          type: string
+          format: date-time
+          description: When the run was created
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the run was last updated
+      required:
+        - id
+        - monitorId
+        - type
+        - status
+        - output
+        - failReason
+        - startedAt
+        - completedAt
+        - failedAt
+        - cancelledAt
+        - durationMs
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+    UrlChangeOutput:
+      type: object
+      properties:
+        results:
+          maxItems: 100
+          type: array
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  url:
+                    type: string
+                  statusCode:
+                    anyOf:
+                      - type: integer
+                      - type: "null"
+                    description: HTTP response status when known. Null when the fetch does not provide an HTTP status.
+                  fetchedAt:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                      - type: "null"
+                    description: When this page copy was fetched. Null when the fetch failed without returning a copy.
+                  previousFetchedAt:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                      - type: "null"
+                    description: When the baseline copy compared against was fetched. Null on the first check.
+                  hasChange:
+                    type: boolean
+                    const: false
+                  error:
+                    type: object
+                    properties:
+                      tag:
+                        type: string
+                    required:
+                      - tag
+                    additionalProperties: false
+                required:
+                  - url
+                  - statusCode
+                  - fetchedAt
+                  - previousFetchedAt
+                  - hasChange
+                additionalProperties: false
+              - type: object
+                properties:
+                  url:
+                    type: string
+                  statusCode:
+                    anyOf:
+                      - type: integer
+                      - type: "null"
+                    description: HTTP response status when known. Null when the fetch does not provide an HTTP status.
+                  fetchedAt:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                      - type: "null"
+                    description: When this page copy was fetched. Null when the fetch failed without returning a copy.
+                  previousFetchedAt:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                      - type: "null"
+                    description: When the baseline copy compared against was fetched. Null on the first check.
+                  hasChange:
+                    type: boolean
+                    const: true
+                  content:
+                    oneOf:
+                      - type: string
+                      - type: object
+                        propertyNames:
+                          type: string
+                        additionalProperties:
+                          $ref: "#/components/schemas/JsonValue"
+                  diff:
+                    type: string
+                required:
+                  - url
+                  - statusCode
+                  - fetchedAt
+                  - previousFetchedAt
+                  - hasChange
+                  - content
+                  - diff
+                additionalProperties: false
+            type: object
+        hasMore:
+          default: false
+          type: boolean
+        nextCursor:
+          default: null
+          anyOf:
+            - type: string
+            - type: "null"
+      required:
+        - results
+        - hasMore
+        - nextCursor
+      additionalProperties: false
+      examples:
+        - results:
+            - url: https://shop.example.com/ipad
+              statusCode: 200
+              fetchedAt: 2026-11-19T16:00:00Z
+              previousFetchedAt: 2026-11-19T10:00:00Z
+              hasChange: true
+              content:
+                price: 379
+              diff: |
+                @@ -1 +1 @@
+                -$399
+                +$379
+            - url: https://shop.example.com/pencil
+              statusCode: null
+              fetchedAt: null
+              previousFetchedAt: 2026-11-19T10:00:00Z
+              hasChange: false
+              error:
+                tag: CRAWL_TIMEOUT
+          hasMore: false
+          nextCursor: null
+      description: "URL check results in target order. Quiet checks and page errors return hasChange: false with no content or diff. Extracted text must be nonblank. Summaries are limited to 4000 characters. Structured content and complete raw diffs are limited to 24 KiB each. Comparisons also fail above 4096 edits or 1 second of computation. These diff limits apply before instruction filtering. Diff-limit errors advance the baseline after reporting the failure. Other fetch or analysis errors preserve the last successful baseline. Runs complete even if every page has an error. Request-level failures fail the run. Follow nextCursor with GET of the same run to read more results."
     AgentRun:
       type: object
       properties:
@@ -6008,6 +7642,11 @@ components:
           anyOf:
             - $ref: "#/components/schemas/AgentRunRequest"
             - type: "null"
+        error:
+          anyOf:
+            - $ref: "#/components/schemas/AgentError"
+            - type: "null"
+          description: Why the run failed. `null` unless `status` is `failed`.
         output:
           $ref: "#/components/schemas/AgentRunOutput"
         usage:
@@ -6022,6 +7661,7 @@ components:
         - createdAt
         - completedAt
         - request
+        - error
         - output
         - usage
         - costDollars
@@ -6038,7 +7678,7 @@ components:
       anyOf:
         - type: string
           const: schema_satisfied
-          description: The agent finished the task.
+          description: The agent finished the task before reaching any limit.
         - type: string
           const: budget_reached
           description: The run reached `budget.maxCostDollars`.
@@ -6126,6 +7766,39 @@ components:
       additionalProperties:
         $ref: "#/components/schemas/JsonValue"
       description: Canonicalized request fields stored with the run.
+    AgentError:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - AUTHENTICATION_ERROR
+            - RATE_LIMIT_ERROR
+            - NOT_FOUND
+            - SERVER_ERROR
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - TEAM_NOT_FOUND
+            - RUN_NOT_FOUND
+            - PREVIOUS_RUN_NOT_FOUND
+            - PREVIOUS_RUN_NOT_COMPLETED
+            - CONCURRENCY_LIMIT_REACHED
+            - INVALID_OUTPUT_SCHEMA
+            - INVALID_DATA_SOURCE
+            - FEATURE_UNAVAILABLE_IN_REGION
+            - TIMEOUT
+            - SERVER_ERROR
+        message:
+          type: string
+      required:
+        - type
+        - code
+        - message
+      additionalProperties:
+        $ref: "#/components/schemas/JsonValue"
     AgentRunOutput:
       type: object
       properties:
@@ -6235,6 +7908,10 @@ components:
           minimum: 0
         dataSources:
           $ref: "#/components/schemas/AgentDataSourceCost"
+        browse:
+          description: USD billed for the Agent's browser use, included in `total`. Present only when the run recorded browser spend, which can include a failed or timed-out browser attempt.
+          type: number
+          minimum: 0
       required:
         - total
         - agentCompute
@@ -6250,6 +7927,32 @@ components:
         type: number
         minimum: 0
       description: Per-provider cost in dollars for Exa Connect data sources used during the run. Keys are provider names (e.g. `fiber`, `similarweb`). Only providers with non-zero usage are included.
+    AgentRunEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Event ID within the run.
+        event:
+          type: string
+          enum:
+            - agent_run.created
+            - agent_run.started
+            - agent_run.completed
+            - agent_run.failed
+            - agent_run.cancelled
+        data:
+          $ref: "#/components/schemas/JsonValue"
+        createdAt:
+          type: string
+          format: date-time
+          description: When the event was created
+      required:
+        - id
+        - event
+        - data
+        - createdAt
+      additionalProperties: false
     AgentErrorResponse:
       type: object
       properties:
@@ -6258,38 +7961,37 @@ components:
       required:
         - error
       additionalProperties: false
-    AgentError:
+    AgentApiKeyBudgetExceededResponse:
       type: object
       properties:
-        type:
+        statusCode:
+          type: integer
+          description: HTTP status code of the response.
+        timestamp:
           type: string
-          enum:
-            - INVALID_REQUEST
-            - AUTHENTICATION_ERROR
-            - RATE_LIMIT_ERROR
-            - NOT_FOUND
-            - SERVER_ERROR
-        code:
-          type: string
-          enum:
-            - INVALID_REQUEST
-            - TEAM_NOT_FOUND
-            - RUN_NOT_FOUND
-            - PREVIOUS_RUN_NOT_FOUND
-            - PREVIOUS_RUN_NOT_COMPLETED
-            - CONCURRENCY_LIMIT_REACHED
-            - INVALID_OUTPUT_SCHEMA
-            - INVALID_DATA_SOURCE
-            - TIMEOUT
-            - SERVER_ERROR
+          format: date-time
+          description: When the error occurred.
         message:
           type: string
+          description: What went wrong and how to resolve it.
+        error:
+          type: string
+          const: API_KEY_BUDGET_EXCEEDED
+          description: Machine-readable error tag.
+        path:
+          type: string
+          description: Request path that failed.
+        requestId:
+          type: string
+          description: ID of the failed request, for support.
       required:
-        - type
-        - code
+        - statusCode
+        - timestamp
         - message
-      additionalProperties:
-        $ref: "#/components/schemas/JsonValue"
+        - error
+        - path
+        - requestId
+      additionalProperties: false
     AgentRunList:
       type: object
       properties:
@@ -6533,6 +8235,373 @@ components:
         - concurrency
         - limits
       additionalProperties: false
+    MonitorWebhookEvent:
+      discriminator:
+        propertyName: type
+      oneOf:
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the event. A retried delivery repeats the id, so use it to ignore duplicates.
+            object:
+              type: string
+              const: event
+              description: The type of object
+            type:
+              type: string
+              const: monitor.created
+              description: The type of event
+            data:
+              oneOf:
+                - $ref: "#/components/schemas/SearchMonitor"
+                - $ref: "#/components/schemas/UrlMonitor"
+            createdAt:
+              type: string
+              format: date-time
+              description: When the event occurred
+          required:
+            - id
+            - object
+            - type
+            - data
+            - createdAt
+          additionalProperties: false
+          title: MonitorCreatedWebhookEvent
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the event. A retried delivery repeats the id, so use it to ignore duplicates.
+            object:
+              type: string
+              const: event
+              description: The type of object
+            type:
+              type: string
+              const: monitor.updated
+              description: The type of event
+            data:
+              oneOf:
+                - $ref: "#/components/schemas/SearchMonitor"
+                - $ref: "#/components/schemas/UrlMonitor"
+            createdAt:
+              type: string
+              format: date-time
+              description: When the event occurred
+          required:
+            - id
+            - object
+            - type
+            - data
+            - createdAt
+          additionalProperties: false
+          title: MonitorUpdatedWebhookEvent
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the event. A retried delivery repeats the id, so use it to ignore duplicates.
+            object:
+              type: string
+              const: event
+              description: The type of object
+            type:
+              type: string
+              const: monitor.deleted
+              description: The type of event
+            data:
+              oneOf:
+                - $ref: "#/components/schemas/SearchMonitor"
+                - $ref: "#/components/schemas/UrlMonitor"
+            createdAt:
+              type: string
+              format: date-time
+              description: When the event occurred
+          required:
+            - id
+            - object
+            - type
+            - data
+            - createdAt
+          additionalProperties: false
+          title: MonitorDeletedWebhookEvent
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the event. A retried delivery repeats the id, so use it to ignore duplicates.
+            object:
+              type: string
+              const: event
+              description: The type of object
+            type:
+              type: string
+              const: monitor.run.created
+              description: The type of event
+            data:
+              oneOf:
+                - $ref: "#/components/schemas/SearchMonitorRunEventData"
+                - $ref: "#/components/schemas/UrlMonitorRunEventData"
+            createdAt:
+              type: string
+              format: date-time
+              description: When the event occurred
+          required:
+            - id
+            - object
+            - type
+            - data
+            - createdAt
+          additionalProperties: false
+          title: MonitorRunCreatedWebhookEvent
+        - type: object
+          properties:
+            id:
+              type: string
+              description: The unique identifier for the event. A retried delivery repeats the id, so use it to ignore duplicates.
+            object:
+              type: string
+              const: event
+              description: The type of object
+            type:
+              type: string
+              const: monitor.run.completed
+              description: The type of event
+            data:
+              oneOf:
+                - $ref: "#/components/schemas/SearchMonitorRunEventData"
+                - $ref: "#/components/schemas/UrlMonitorRunEventData"
+            createdAt:
+              type: string
+              format: date-time
+              description: When the event occurred
+          required:
+            - id
+            - object
+            - type
+            - data
+            - createdAt
+          additionalProperties: false
+          title: MonitorRunCompletedWebhookEvent
+    SearchMonitorRunEventData:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The unique identifier for the run
+        monitorId:
+          type: string
+          description: The monitor this run belongs to
+        type:
+          type: string
+          const: search
+          description: The type of monitor that produced the run.
+        status:
+          type: string
+          enum:
+            - pending
+            - running
+            - completed
+            - failed
+            - cancelled
+          description: The status of the run
+        output:
+          anyOf:
+            - $ref: "#/components/schemas/SearchMonitorRunOutput"
+            - type: "null"
+          description: The output of the run. Null until the run completes.
+        failReason:
+          anyOf:
+            - type: string
+              enum:
+                - api_key_invalid
+                - insufficient_credits
+                - invalid_params
+                - rate_limited
+                - source_not_available
+                - forbidden
+                - search_unavailable
+                - search_failed
+                - internal_error
+            - type: "null"
+          description: The reason the run failed. Null unless status is `failed`. `source_not_available` means the search requested a domain Exa cannot return (remove it from the search), and `forbidden` means the request was otherwise not permitted.
+        startedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run started executing
+          format: date-time
+        completedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run completed successfully
+          format: date-time
+        failedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run failed
+          format: date-time
+        cancelledAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run was cancelled
+          format: date-time
+        durationMs:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Total execution time in milliseconds
+        createdAt:
+          type: string
+          format: date-time
+          description: When the run was created
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the run was last updated
+        metadata:
+          anyOf:
+            - type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Caller-provided key-value metadata for your own tracking.
+            - type: "null"
+          description: The metadata of the monitor that produced the run. Null when the monitor has none.
+      required:
+        - id
+        - monitorId
+        - type
+        - status
+        - output
+        - failReason
+        - startedAt
+        - completedAt
+        - failedAt
+        - cancelledAt
+        - durationMs
+        - createdAt
+        - updatedAt
+        - metadata
+      additionalProperties: false
+    UrlMonitorRunEventData:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The unique identifier for the run
+        monitorId:
+          type: string
+          description: The monitor this run belongs to
+        type:
+          type: string
+          const: url
+          description: The type of monitor that produced the run.
+        status:
+          type: string
+          enum:
+            - pending
+            - running
+            - completed
+            - failed
+            - cancelled
+          description: The status of the run
+        output:
+          anyOf:
+            - $ref: "#/components/schemas/UrlChangeOutput"
+            - type: "null"
+          description: The output of the run. Null until the run completes.
+        failReason:
+          anyOf:
+            - type: string
+              enum:
+                - api_key_invalid
+                - insufficient_credits
+                - invalid_params
+                - rate_limited
+                - source_not_available
+                - forbidden
+                - search_unavailable
+                - search_failed
+                - internal_error
+            - type: "null"
+          description: The reason the run failed. Null unless status is `failed`. `source_not_available` means the search requested a domain Exa cannot return (remove it from the search), and `forbidden` means the request was otherwise not permitted.
+        startedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run started executing
+          format: date-time
+        completedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run completed successfully
+          format: date-time
+        failedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run failed
+          format: date-time
+        cancelledAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the run was cancelled
+          format: date-time
+        durationMs:
+          anyOf:
+            - type: integer
+            - type: "null"
+          description: Total execution time in milliseconds
+        createdAt:
+          type: string
+          format: date-time
+          description: When the run was created
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the run was last updated
+        metadata:
+          anyOf:
+            - type: object
+              propertyNames:
+                type: string
+              additionalProperties:
+                type: string
+              description: Caller-provided key-value metadata for your own tracking.
+            - type: "null"
+          description: The metadata of the monitor that produced the run. Null when the monitor has none.
+      required:
+        - id
+        - monitorId
+        - type
+        - status
+        - output
+        - failReason
+        - startedAt
+        - completedAt
+        - failedAt
+        - cancelledAt
+        - durationMs
+        - createdAt
+        - updatedAt
+        - metadata
+      additionalProperties: false
     AnswerStreamChunk:
       description: "Schema for each JSON payload emitted in an `/answer` server-sent event stream. Each event is emitted as `data: <json>`."
       oneOf:
@@ -6559,32 +8628,6 @@ components:
           stream-reset: "#/components/schemas/SearchStreamResetChunkOutput"
           done: "#/components/schemas/SearchStreamDoneChunkOutput"
           error: "#/components/schemas/SearchStreamErrorChunkOutput"
-    AgentRunEvent:
-      type: object
-      properties:
-        id:
-          type: string
-          description: Event ID within the run.
-        event:
-          type: string
-          enum:
-            - agent_run.created
-            - agent_run.started
-            - agent_run.completed
-            - agent_run.failed
-            - agent_run.cancelled
-        data:
-          $ref: "#/components/schemas/JsonValue"
-        createdAt:
-          type: string
-          format: date-time
-          description: When the event was created
-      required:
-        - id
-        - event
-        - data
-        - createdAt
-      additionalProperties: false
     SearchResultOutput:
       type: object
       properties:
@@ -6596,7 +8639,7 @@ components:
           description: The URL of the search result.
           format: uri
         publishedDate:
-          description: An estimate of the creation date, from parsing HTML content. Format is YYYY-MM-DD.
+          description: An estimate of the creation date, from parsing HTML content, as an ISO 8601 date-time in UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). A date known only to the day has the time `00:00:00.000Z`.
           format: date-time
           type: string
         author:
@@ -6623,12 +8666,6 @@ components:
           type: array
           items:
             type: string
-        highlightScores:
-          description: Array of cosine similarity scores for each highlighted snippet.
-          type: array
-          items:
-            type: number
-            format: float
         summary:
           description: Summary of the webpage.
           type: string
@@ -6646,7 +8683,7 @@ components:
                 description: The URL of the search result.
                 format: uri
               publishedDate:
-                description: An estimate of the creation date, from parsing HTML content. Format is YYYY-MM-DD.
+                description: An estimate of the creation date, from parsing HTML content, as an ISO 8601 date-time in UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). A date known only to the day has the time `00:00:00.000Z`.
                 format: date-time
                 type: string
               author:
@@ -7472,11 +9509,11 @@ components:
               type: number
           additionalProperties: false
         summary:
-          description: Cost of synthesized summary generation for search requests.
+          description: Cost of per-result summaries requested with `contents.summary` on `/search` and `/findSimilar` requests.
           format: float
           type: number
         contents:
-          description: Estimated cost breakdown for standalone content retrieval (text, highlights, and summaries billed outside the bundled search price).
+          description: Cost breakdown for `/contents` requests.
           type: object
           properties:
             text:
@@ -7494,12 +9531,140 @@ components:
           additionalProperties: false
       additionalProperties: false
       description: Estimated dollar cost of the request. Which fields appear depends on the endpoint.
+    SearchDecisionsOutput:
+      type: object
+      properties:
+        answers:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            $ref: "#/components/schemas/DecisionAnswerOutput"
+          description: One answer for every question, keyed by the question's name.
+      required:
+        - answers
+      additionalProperties: false
+      description: Answers to the request's `decisions`, judged from the highlights of the top results, up to 20 and no more than `numResults`. Probabilities, scores and confidences have at most 4 decimal places. Returned when `decisions` is set.
+    DecisionAnswerOutput:
+      oneOf:
+        - $ref: "#/components/schemas/DecisionNoulAnswerOutput"
+        - $ref: "#/components/schemas/DecisionChoiceAnswerOutput"
+        - $ref: "#/components/schemas/DecisionScoreAnswerOutput"
+        - $ref: "#/components/schemas/DecisionRefusalOutput"
+      type: object
+      discriminator:
+        propertyName: type
+        mapping:
+          noul: "#/components/schemas/DecisionNoulAnswerOutput"
+          choice: "#/components/schemas/DecisionChoiceAnswerOutput"
+          score: "#/components/schemas/DecisionScoreAnswerOutput"
+          refusal: "#/components/schemas/DecisionRefusalOutput"
+    DecisionNoulAnswerOutput:
+      type: object
+      properties:
+        type:
+          type: string
+          const: noul
+        noul:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Probability from 0 to 1 that the statement is true.
+      required:
+        - type
+        - noul
+      additionalProperties: false
+    DecisionChoiceAnswerOutput:
+      type: object
+      properties:
+        type:
+          type: string
+          const: choice
+        choice:
+          type: string
+          description: The most likely option.
+        probabilities:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: number
+            minimum: 0
+            maximum: 1
+          description: The probability of each option, keyed by option.
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The model's confidence in the answer, from 0 to 1.
+      required:
+        - type
+        - choice
+        - probabilities
+        - confidence
+      additionalProperties: false
+    DecisionScoreAnswerOutput:
+      type: object
+      properties:
+        type:
+          type: string
+          const: score
+        score:
+          type: number
+          minimum: 0
+          description: Probability-weighted mean of the level indices, from 0 to the number of levels minus 1. Can be fractional.
+        legend:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: string
+          description: Each level's description from the question's `criteria`, keyed by the level's index from 0 as a string.
+          example:
+            "0": Not a software company
+            "1": Software, but not for developers or data teams
+            "2": Builds software for developers or data teams
+        probabilities:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: number
+            minimum: 0
+            maximum: 1
+          description: The probability of each level, keyed by the level's index as in `legend`.
+          example:
+            "0": 0
+            "1": 0.02
+            "2": 0.98
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: The model's confidence in the answer, from 0 to 1.
+      required:
+        - type
+        - score
+        - legend
+        - probabilities
+        - confidence
+      additionalProperties: false
+    DecisionRefusalOutput:
+      type: object
+      properties:
+        type:
+          type: string
+          const: refusal
+      required:
+        - type
+      additionalProperties: false
+      description: No answer for this question. Handle it as its own outcome, not as false, the first option or a zero score.
     SearchWarningOutput:
       type: object
       properties:
         code:
           type: string
-          description: "Machine-readable warning code, UPPER_SNAKE. `IGNORED_FIELD`: the field at `path` is accepted and has no effect. Codes are an open set: tolerate codes you do not recognize."
+          description: "Machine-readable warning code, UPPER_SNAKE. `IGNORED_FIELD`: the field at `path` is accepted and has no effect. `DECISIONS_UNAVAILABLE`: the decisions could not be made, every question is answered `refusal`, the results are unaffected, and a retry may answer. Codes are an open set: tolerate codes you do not recognize."
           example: IGNORED_FIELD
         path:
           type: string
@@ -7519,7 +9684,7 @@ components:
       properties:
         code:
           type: string
-          description: "Machine-readable notice code, UPPER_SNAKE. `RESTRICTIONS_RELAXED`: the `site:` or exact-phrase restrictions written in the query matched nothing, so the results come from a search with them removed; filters set in the request body were kept. Codes are an open set: tolerate codes you do not recognize."
+          description: Machine-readable notice code. Handle codes you do not recognize without failing. See [notice codes](https://exa.ai/docs/search/best-practices#notice-codes) for what each code means.
           example: RESTRICTIONS_RELAXED
         path:
           type: string
@@ -7828,6 +9993,8 @@ components:
           anyOf:
             - $ref: "#/components/schemas/SearchSynthesisOutputOutput"
             - type: "null"
+        decisions:
+          $ref: "#/components/schemas/SearchDecisionsOutput"
         searchTime:
           type: number
           description: Server-side processing time in milliseconds. May exclude output synthesis time, so it can be lower than end-to-end latency.
@@ -7921,7 +10088,7 @@ components:
                 description: The URL of the search result.
                 format: uri
               publishedDate:
-                description: An estimate of the creation date, from parsing HTML content. Format is YYYY-MM-DD.
+                description: An estimate of the creation date, from parsing HTML content, as an ISO 8601 date-time in UTC (`YYYY-MM-DDTHH:mm:ss.sssZ`). A date known only to the day has the time `00:00:00.000Z`.
                 format: date-time
                 type: string
               author:
@@ -8003,7 +10170,7 @@ components:
           type: integer
           minimum: 1
           maximum: 100
-          description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact sales (hello@exa.ai) to discuss higher limits.
+          description: Number of results to return. Limits vary by search type. The maximum public limit is 100 results. Contact support@exa.ai to discuss higher limits.
           default: 10
         includeDomains:
           description: Restrict search results to these domains.
@@ -8087,7 +10254,7 @@ components:
                     - type: "null"
               additionalProperties: false
               title: Advanced text options
-              description: "Advanced options for controlling text extraction. Use this when you need to limit text length or include HTML structure. Set `maxAgeHours: 0` to apply `includeHtmlTags`, `verbosity`, and section filters to freshly fetched content."
+              description: Advanced options for controlling text extraction. Use this when you need to limit text length or include HTML structure. `verbosity` and section filters apply to any page Exa holds with section structure, whether cached or fetched live.
         highlights:
           description: Text snippets the LLM identifies as most relevant from each page.
           oneOf:
@@ -8207,17 +10374,6 @@ components:
                 - type: "null"
           additionalProperties: false
           description: Extra parameters to pass.
-        livecrawl:
-          description: Crawl strategy for fetching page content
-          oneOf:
-            - type: string
-              enum:
-                - never
-                - always
-                - fallback
-                - preferred
-            - type: string
-              const: auto
         livecrawlTimeout:
           type: integer
           exclusiveMinimum: 0
@@ -8228,7 +10384,7 @@ components:
           type: integer
           minimum: -1
           maximum: 720
-          description: Maximum age of cached content, in hours, up to 720. Cached content younger than this is used, and older pages are fetched fresh. `0` always fetches fresh content and `-1` always uses the cache. When omitted, cached content is used when available and pages without it are fetched live.
+          description: Maximum age of cached content, in hours, up to 720. Cached content younger than this is used, and older pages are fetched fresh. If that fetch fails, the latest cached copy, when there is one, is returned instead, whatever its age. `0` returns live content, fetched within the last 60 seconds. `-1` always uses the cache. By default, only cached content of any age is used.
         filterEmptyResults:
           type: boolean
           description: Filter out results with no content
@@ -8280,6 +10436,20 @@ components:
               x-exa-replacement:
                 - highlights
                 - text
+        livecrawl:
+          description: Deprecated. Use `maxAgeHours` instead. Does not guarantee freshly fetched content. Cannot be combined with `maxAgeHours`.
+          x-exa-lifecycle: deprecated
+          deprecated: true
+          x-exa-replacement: maxAgeHours
+          oneOf:
+            - type: string
+              enum:
+                - never
+                - always
+                - fallback
+                - preferred
+            - type: string
+              const: auto
       additionalProperties: false
       description: Content extraction options applied to each search result. All fields are optional.
     SummaryWithMaxTokensOptionsOutput:
@@ -8317,7 +10487,7 @@ components:
         - oneOf:
             - $ref: "#/components/schemas/OutputSchemaTextOutput"
             - $ref: "#/components/schemas/OutputSchemaObject"
-          description: JSON schema for synthesized output. Supported root types are "text" and "object". When provided, the response includes an output object whose content matches this schema. Works with every search type and adds about 2 seconds of synthesis latency on top of the selected search type. Object schemas are limited to 10 properties in total (nested and array items properties count toward the limit) and 2 levels of nesting, and every array must define items.
+          description: JSON schema for synthesized output. Supported root types are "text" and "object". When provided, the response includes an output object whose content matches this schema. Works with every search type except `lite` and adds about 2 seconds of synthesis latency on top of the selected search type. Object schemas are limited to 10 properties in total (nested and array items properties count toward the limit) and 2 levels of nesting, and every array must define items.
           type: object
           discriminator:
             propertyName: type
@@ -8343,7 +10513,7 @@ components:
         url:
           type: string
           format: uri
-          description: The HTTPS URL to receive webhook events. Must not point to localhost or private IP ranges.
+          description: The HTTPS URL to receive webhook events. Must be a public host. Localhost, private IP ranges, `.local` domains, `example.com` and its subdomains are rejected.
         events:
           type: array
           items:
@@ -8372,12 +10542,12 @@ components:
       properties:
         maxCostDollars:
           type: number
-          description: Maximum amount this run can spend in US dollars. Accepts $1–$100 and applies only to `auto` and `ultra`; when omitted, the default cap is $5 for `auto` and $20 for `ultra`.
+          description: Accepts $1 to $100. For `auto` and `ultra`, caps total run cost with default caps of $5 and $20 respectively. For fixed efforts, caps contact-enrichment calls using the budget remaining after the fixed request price, without limiting research or reasoning steps. Fixed efforts have no default cap, and an explicit cap must cover the fixed request price.
         maxDurationSeconds:
           type: integer
           description: 'Soft wall-clock ceiling for the run in seconds. Accepts 300–10,800 (5 minutes to 3 hours) and applies only to `ultra`. As the run approaches the limit, the agent stops starting new work and returns what it has found with `stopReason: "time_limit_reached"`.'
       additionalProperties: false
-      description: Optional per-run spending and duration limits for the metered `auto` and `ultra` efforts. Runs that finish early may cost less than the limit.
+      description: Per-run cost or contact-enrichment limits, depending on effort, and an `ultra` duration limit.
     CreateWebsetParameters:
       properties:
         title:
@@ -9378,6 +11548,36 @@ components:
           type: object
           description: Recall metrics for the search, null if not yet computed or requested.
           nullable: true
+        costDollars:
+          properties:
+            total:
+              minimum: 0
+              description: Total cost of the search in dollars, including the emails and phone numbers found for its items.
+              type: number
+            agentCompute:
+              minimum: 0
+              description: Cost of the model usage the search needed, in dollars.
+              type: number
+            search:
+              minimum: 0
+              description: Cost of the Exa searches the search ran, in dollars.
+              type: number
+            emails:
+              minimum: 0
+              description: Cost of the emails that enrichments found for the items the search added, in dollars.
+              type: number
+            phoneNumbers:
+              minimum: 0
+              description: Cost of the phone numbers that enrichments found for the items the search added, in dollars.
+              type: number
+          required:
+            - total
+            - agentCompute
+            - search
+            - emails
+            - phoneNumbers
+          description: What the search cost, in dollars. Returned once the search has finished, for teams on the pay-as-you-go plan, which is charged for what each search uses. Omitted for teams on other plans. `emails`, `phoneNumbers` and `total` keep growing after the search has finished, as enrichments find contact details for its items. They are final once the Webset's status is `idle`, and grow again if an enrichment is added or changed. This response value is not an invoice record.
+          type: object
         metadata:
           default: {}
           description: Set of key-value pairs you want to associate with this object.
