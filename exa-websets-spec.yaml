@@ -1092,7 +1092,7 @@ paths:
     post:
       operationId: websets-preview
       summary: Preview a webset
-      description: Returns how a search query will be interpreted before you create a Webset, including the detected entity, generated criteria, and suggested enrichments.
+      description: Returns how a search query will be interpreted before you create a Webset, including the detected entity and generated criteria.
       tags:
         - Websets Preview
       security:
@@ -1168,7 +1168,7 @@ paths:
     post:
       operationId: monitors-create
       summary: Create a Monitor
-      description: Creates a Monitor that searches for new Items for a Webset on a `cron` schedule in the given `timezone`.
+      description: To run a recurring Exa search and send new results to your webhook, use the [Monitors API](https://exa.ai/docs/reference/monitors/create-a-monitor). This endpoint creates a Monitor that searches for new Items for a Webset on a `cron` schedule in the given `timezone`.
       tags:
         - Monitors
       security:
@@ -2465,6 +2465,53 @@ paths:
             event = exa.websets.events.get("event_id")
 
             print(f"Event: {event.id} - {event.type}")
+webhooks:
+  websetsEvent:
+    post:
+      operationId: webhooks-event
+      summary: Websets event
+      description: |-
+        Sent to a Webhook's URL for each Event whose type the Webhook subscribes to. The body is the same Event object the Events API returns.
+
+        Verify the `Exa-Signature` header with the `secret` returned when the Webhook was created. Every delivery carries `Exa-Webhook-Format: websets-event.v1`. The `monitor.*` Events here describe Websets monitors, and their `data` differs from the `monitor.*` events a search monitor's webhook receives, which carry `monitor-event.v1`.
+      tags:
+        - Webhooks
+      security: []
+      parameters:
+        - in: header
+          name: Exa-Signature
+          schema:
+            type: string
+            pattern: ^t=\d+,v1=[0-9a-f]{64}$
+            description: Signature of the delivery. `t` is the Unix time in seconds when Exa signed it. `v1` is the hex-encoded HMAC-SHA256 of `{t}.{raw request body}`, keyed with the webhook secret returned when the webhook was created. Compute the same value over the raw body and compare it before trusting the payload.
+            example: t=1757102400,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
+          required: true
+          description: Signature of the delivery. `t` is the Unix time in seconds when Exa signed it. `v1` is the hex-encoded HMAC-SHA256 of `{t}.{raw request body}`, keyed with the webhook secret returned when the webhook was created. Compute the same value over the raw body and compare it before trusting the payload.
+        - in: header
+          name: User-Agent
+          schema:
+            type: string
+            const: Exa-Webhook/1.0
+            description: Identifies the request as an Exa webhook delivery.
+          required: true
+          description: Identifies the request as an Exa webhook delivery.
+        - in: header
+          name: Exa-Webhook-Format
+          schema:
+            type: string
+            const: websets-event.v1
+            description: The format of the delivery. It names the schema of the request body, and its version changes only when the body changes in a way a receiver must handle. Check it when one endpoint receives more than one kind of Exa webhook, and reject a format the endpoint does not handle.
+          required: true
+          description: The format of the delivery. It names the schema of the request body, and its version changes only when the body changes in a way a receiver must handle. Check it when one endpoint receives more than one kind of Exa webhook, and reject a format the endpoint does not handle.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Event"
+      responses:
+        2XX:
+          description: The delivery succeeded. Respond within 10 seconds. Any other status, a redirect, or a timeout counts as a failure, and Exa retries the event with increasing delays, up to 20 attempts.
 info:
   title: Websets
   description: ""
@@ -3486,6 +3533,36 @@ components:
                 - reasoning
             - type: "null"
           description: Recall metrics for the search, null if not yet computed or requested.
+        costDollars:
+          type: object
+          properties:
+            total:
+              type: number
+              minimum: 0
+              description: Total cost of the search in dollars, including the emails and phone numbers found for its items.
+            agentCompute:
+              type: number
+              minimum: 0
+              description: Cost of the model usage the search needed, in dollars.
+            search:
+              type: number
+              minimum: 0
+              description: Cost of the Exa searches the search ran, in dollars.
+            emails:
+              type: number
+              minimum: 0
+              description: Cost of the emails that enrichments found for the items the search added, in dollars.
+            phoneNumbers:
+              type: number
+              minimum: 0
+              description: Cost of the phone numbers that enrichments found for the items the search added, in dollars.
+          required:
+            - total
+            - agentCompute
+            - search
+            - emails
+            - phoneNumbers
+          description: What the search cost, in dollars. Returned once the search has finished, for teams on the pay-as-you-go plan, which is charged for what each search uses. Omitted for teams on other plans. `emails`, `phoneNumbers` and `total` keep growing after the search has finished, as enrichments find contact details for its items. They are final once the Webset's status is `idle`, and grow again if an enrichment is added or changed. This response value is not an invoice record.
         metadata:
           default: {}
           description: Set of key-value pairs you want to associate with this object.
