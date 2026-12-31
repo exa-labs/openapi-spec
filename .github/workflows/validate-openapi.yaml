@@ -25,6 +25,8 @@ jobs:
       
       - run: pnpm validate:api
 
+      - run: pnpm test
+
   validate-websets:
     name: Validate Websets Spec
     runs-on: ubuntu-latest

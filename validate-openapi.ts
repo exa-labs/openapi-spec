@@ -202,6 +202,87 @@ class OpenAPIValidator {
     }
   }
 
+  validateSchemaIdentifiers(): void {
+    if (!this.spec) {
+      return;
+    }
+
+    const seen = new Map<string, string>();
+    const namedMaps = new Set([
+      "properties",
+      "patternProperties",
+      "$defs",
+      "definitions",
+      "dependentSchemas",
+      "schemas",
+      "paths",
+      "webhooks",
+      "responses",
+      "content",
+      "headers",
+      "callbacks",
+      "pathItems",
+      "requestBodies",
+      "securitySchemes",
+      "links",
+      "encoding",
+    ]);
+
+    const visit = (node: any, path: string, isMap = false): void => {
+      if (!node || typeof node !== "object") {
+        return;
+      }
+      if (Array.isArray(node)) {
+        node.forEach((item, index) => visit(item, path + "[" + index + "]"));
+        return;
+      }
+      if (isMap) {
+        for (const [name, value] of Object.entries(node)) {
+          visit(value, path + "." + name);
+        }
+        return;
+      }
+
+      for (const keyword of ["id", "$id"]) {
+        const id = node[keyword];
+        if (typeof id !== "string") {
+          continue;
+        }
+        const previous = seen.get(id);
+        if (previous !== undefined) {
+          this.errors.push(
+            "Duplicate schema identifier '" + id + "' at " + path +
+            " (previously declared at " + previous + ")"
+          );
+        } else {
+          seen.set(id, path);
+        }
+      }
+
+      for (const [key, value] of Object.entries(node)) {
+        // Example and instance data may contain ordinary fields named "id".
+        if (["example", "examples", "default", "enum", "const"].includes(key)) {
+          continue;
+        }
+        if (path === "$" && ["info", "tags", "externalDocs", "security"].includes(key)) {
+          continue;
+        }
+        if (key === "components" && value && typeof value === "object") {
+          for (const [kind, entries] of Object.entries(value)) {
+            if (kind === "examples") {
+              continue;
+            }
+            visit(entries, path + ".components." + kind, true);
+          }
+          continue;
+        }
+        visit(value, path + "." + key, namedMaps.has(key));
+      }
+    };
+
+    visit(this.spec, "$");
+  }
+
   checkUnusedSchemas(): void {
     if (!this.spec) return;
 
@@ -248,6 +329,7 @@ class OpenAPIValidator {
     this.validateReferences();
     this.validateDiscriminators();
     this.validateRequiredProperties();
+    this.validateSchemaIdentifiers();
     this.checkUnusedSchemas();
 
     // Print results
