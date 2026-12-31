@@ -6,7 +6,8 @@
   "scripts": {
     "validate": "tsx validate-openapi.ts",
     "validate:api": "tsx validate-openapi.ts exa-openapi-spec.yaml",
-    "validate:websets": "tsx validate-openapi.ts exa-websets-spec.yaml"
+    "validate:websets": "tsx validate-openapi.ts exa-websets-spec.yaml",
+    "test": "node --test tests/schema-identifiers.test.cjs"
   },
   "dependencies": {
     "js-yaml": "^4.1.0"
